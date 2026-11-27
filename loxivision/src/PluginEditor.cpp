@@ -19,6 +19,20 @@ Vst1View::Vst1View(Vst1Processor& p, std::function<void()> onToggleDetach) : pro
     barsBox.setTooltip("Length of the loop shown, in bars");
     anchorBox.setTooltip("Which bar the loop starts on");
 
+    settingsInner.addAndMakeVisible(frameChk);
+    frameChk.setTooltip("Replace the host window's title bar with our own thin bar and close button. Untick to get the host's bar back.");
+    frameAttach = std::make_unique<juce::ParameterAttachment>(*proc.apvts.getParameter("ownFrame"),
+        [this](float v) { frameChk.setToggleState(v > 0.5f, juce::dontSendNotification); if (onFrameToggle) onFrameToggle(v > 0.5f); });
+    frameChk.setToggleState(proc.apvts.getRawParameterValue("ownFrame")->load() > 0.5f, juce::dontSendNotification);
+    frameChk.onClick = [this] { frameAttach->setValueAsCompleteGesture(frameChk.getToggleState() ? 1.f : 0.f); };
+
+    settingsInner.addAndMakeVisible(topChk);
+    topChk.setTooltip("Keep this window above Ableton's other windows, so it stays visible when you click the playlist or other tracks.");
+    topAttach = std::make_unique<juce::ParameterAttachment>(*proc.apvts.getParameter("alwaysOnTop"),
+        [this](float v) { topChk.setToggleState(v > 0.5f, juce::dontSendNotification); if (onTopToggle) onTopToggle(v > 0.5f); });
+    topChk.setToggleState(proc.apvts.getRawParameterValue("alwaysOnTop")->load() > 0.5f, juce::dontSendNotification);
+    topChk.onClick = [this] { topAttach->setValueAsCompleteGesture(topChk.getToggleState() ? 1.f : 0.f); };
+
     settingsInner.addAndMakeVisible(detachBtn);
     detachBtn.onClick = std::move(onToggleDetach);
     detachBtn.setTooltip("Move this view into its own window, or back into the host window");
@@ -46,6 +60,7 @@ Vst1View::Vst1View(Vst1Processor& p, std::function<void()> onToggleDetach) : pro
     addChildComponent(settingsCard);
 
     addAndMakeVisible(spectro);
+    addChildComponent(topBar);              // our own title bar, shown only when the host title bar was removed
 
     // overlay icons, on top of the viewport
     for (auto* b : { (juce::Button*) &lockBtn, (juce::Button*) &freezeBtn, (juce::Button*) &barsBtn, (juce::Button*) &gearBtn }) addAndMakeVisible(b);
@@ -61,6 +76,14 @@ Vst1View::Vst1View(Vst1Processor& p, std::function<void()> onToggleDetach) : pro
     lockBtn.setTooltip("Loop lock: on = data stays at its place in the bar loop, off = scrolling history");
     freezeBtn.setTooltip("Freeze: stop recording so you can inspect");
     gearBtn.setTooltip("Settings");
+
+    for (auto* k : { &infoChk, &statusChk, &labelsChk }) addAndMakeVisible(k);
+    labelsChk.setTooltip("Show the frequency scale, bar numbers and amplitude tag");
+    aLabels = std::make_unique<BA>(proc.apvts, "showLabels", labelsChk);
+    infoChk.setTooltip("Show the hover readout: frequency, note, position in the loop");
+    statusChk.setTooltip("Show the status line: loop length, tempo, zoom");
+    aInfo   = std::make_unique<BA>(proc.apvts, "showInfo", infoChk);
+    aStatus = std::make_unique<BA>(proc.apvts, "showStatus", statusChk);
 
     freezeBtn.setClickingTogglesState(true);
     aFreeze = std::make_unique<BA>(proc.apvts, "freeze", freezeBtn);
@@ -90,19 +113,22 @@ void Vst1View::paint(juce::Graphics& g) { g.fillAll(cyber::bg); }
 
 void Vst1View::paintOverChildren(juce::Graphics& g)
 {
-    // little logo, top right, inside the viewport
+    // little logo, top right, inside the viewport (the bar carries it when there is one)
+    if (! framedBar)
+    {
     const auto t = juce::Rectangle<int>(getWidth() - 130, 5, 124, 18);
     g.setFont(cyber::mono(14.f, true));
     g.setColour(cyber::magenta.withAlpha(0.35f)); g.drawText("LOXIVISION", t.translated(1, 1), juce::Justification::centredRight);
     g.setColour(cyber::cyan.withAlpha(0.30f));    g.drawText("LOXIVISION", t.translated(-1, 0), juce::Justification::centredRight);
     g.setColour(juce::Colours::white);            g.drawText("LOXIVISION", t, juce::Justification::centredRight);
+    }
     // subtle CRT scanlines from a cached image
     if (scanlines.isValid()) g.drawImageAt(scanlines, 0, 0);
 }
 
 void Vst1View::updateCornerHover(juce::Point<int> p)
 {
-    const bool now = juce::Rectangle<int>(getWidth() - 170, getHeight() - 64, 170, 64).contains(p);
+    const bool now = juce::Rectangle<int>(0, getHeight() - 64, getWidth(), 64).contains(p);
     if (now != cornerHover) { cornerHover = now; layoutOverlay(); }
 }
 void Vst1View::mouseMove(const juce::MouseEvent& e) { updateCornerHover(e.getEventRelativeTo(this).getPosition()); }
@@ -118,7 +144,13 @@ void Vst1View::layoutOverlay()
     barsBtn.setBounds(right - 24 - 4 - 34, by, 34, 24);
     freezeBtn.setBounds(right - 24 - 4 - 34 - 4 - 24, by, 24, 24);
     lockBtn.setBounds(right - 24 - 4 - 34 - 4 - 24 - 4 - 24, by, 24, 24);
-    for (auto* b : { (juce::Component*) &lockBtn, (juce::Component*) &freezeBtn, (juce::Component*) &barsBtn, (juce::Component*) &gearBtn }) b->setVisible(show);
+    for (auto* b : { (juce::Component*) &lockBtn, (juce::Component*) &freezeBtn, (juce::Component*) &barsBtn, (juce::Component*) &gearBtn,
+                     (juce::Component*) &infoChk, (juce::Component*) &statusChk, (juce::Component*) &labelsChk }) b->setVisible(show);
+    // checkboxes sit bottom right, in a row to the left of the four icons
+    const int clusterLeft = lockBtn.getX();
+    labelsChk.setBounds(clusterLeft - 8 - 64, by + 3, 64, 18);
+    statusChk.setBounds(labelsChk.getX() - 6 - 66, by + 3, 66, 18);
+    infoChk.setBounds(statusChk.getX() - 6 - 52, by + 3, 52, 18);
 
     if (settingsCard.isVisible())
     {
@@ -142,7 +174,11 @@ void Vst1View::layoutOverlay()
             auto cell = r.removeFromTop(26);
             ls[i]->setBounds(cell.removeFromLeft(62)); ss[i]->setBounds(cell.reduced(2, 0));
         }
-        r.removeFromTop(10);
+        r.removeFromTop(8);
+        frameChk.setBounds(r.removeFromTop(22));
+        r.removeFromTop(4);
+        topChk.setBounds(r.removeFromTop(22));
+        r.removeFromTop(8);
         detachBtn.setBounds(r.removeFromTop(28));
     }
 }
@@ -157,6 +193,7 @@ void Vst1View::resized()
         for (int y = 0; y < getHeight(); y += 3) sg.drawHorizontalLine(y, 0.f, (float) getWidth());
     }
     spectro.setBounds(getLocalBounds());                  // the viewport gets everything, edge to edge
+    topBar.setBounds(0, 0, getWidth(), 24);               // overlaid on the top of the viewport
     layoutOverlay();
 }
 // ============================================================ editor (the host's window)
@@ -166,15 +203,52 @@ Vst1Editor::Vst1Editor(Vst1Processor& p)
     setLookAndFeel(&laf);
     view.setLookAndFeel(&laf);
     redock.onClick = [this] { requestToggle(); };
+    view.onFrameToggle = [this](bool on) { if (! detached) applyFrame(on); };
+    view.onTopToggle   = [this](bool on) { if (! detached) applyTopmost(on); };
     addChildComponent(redock);
 
     setResizable(true, true);
     setResizeLimits(300, 120, 4000, 2400);
-    setDetached((bool) proc.apvts.state.getProperty("detached", true));      // detached from the host window by default
+    setDetached((bool) proc.apvts.state.getProperty("detachedPref", false));    // docked by default: one window, the host's own
+    startTimer(250);                                                            // then swap the host title bar for ours
+}
+
+void Vst1Editor::timerCallback()
+{
+    if (detached) { stopTimer(); return; }
+    auto* peer = getPeer();
+    if (peer == nullptr) { if (++frameTries > 40) stopTimer(); return; }     // window not on screen yet
+    stopTimer();
+    applyFrame(proc.apvts.getRawParameterValue("ownFrame")->load() > 0.5f);
+    applyTopmost(proc.apvts.getRawParameterValue("alwaysOnTop")->load() > 0.5f);
+}
+
+void Vst1Editor::applyTopmost(bool on)
+{
+    if (auto* peer = getPeer()) { hostframe::setTopmost(peer->getNativeHandle(), on); topmostSet = on; }
+}
+
+void Vst1Editor::applyFrame(bool want)
+{
+    if (want && ! frame.stripped)
+    {
+        if (auto* peer = getPeer())
+            if (hostframe::strip(peer->getNativeHandle(), frame))
+                view.setFramed(true, [this] { hostframe::requestClose(frame); }, [this] { hostframe::startDrag(frame); });
+    }
+    else if (! want && frame.stripped)
+    {
+        hostframe::restore(frame);
+        view.setFramed(false, {}, {});
+    }
+    resized();
 }
 
 Vst1Editor::~Vst1Editor()
 {
+    stopTimer();
+    if (topmostSet) if (auto* peer = getPeer()) hostframe::setTopmost(peer->getNativeHandle(), false);   // hand the window back as it was
+    hostframe::restore(frame);              // give the host its title bar back
     if (pop != nullptr) { pop->clearContentComponent(); pop.reset(); }
     view.setLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
@@ -192,7 +266,7 @@ void Vst1Editor::requestToggle()
 void Vst1Editor::setDetached(bool shouldDetach)
 {
     detached = shouldDetach;
-    proc.apvts.state.setProperty("detached", shouldDetach, nullptr);
+    proc.apvts.state.setProperty("detachedPref", shouldDetach, nullptr);       // new key: old projects that saved "detached" do not bring the mini window back
     view.setDetached(shouldDetach);
 
     if (shouldDetach)
@@ -257,6 +331,30 @@ void Vst1Editor::resized()
         proc.apvts.state.setProperty("dockH", getHeight(), nullptr);
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

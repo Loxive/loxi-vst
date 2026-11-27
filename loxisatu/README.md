@@ -1,4 +1,4 @@
-# loxisatu
+﻿# loxisatu
 
 A saturation and distortion plugin, as a VST3 plugin and a standalone app (Windows x64, v0.1, first milestone).
 
@@ -55,6 +55,10 @@ A black and neon-purple window: a live transfer-curve display for the chosen sty
 | Mix | 0 to 100 % | 100 |
 | Output | -24 to 12 dB | 0 |
 
+## Design guidelines
+
+loxisatu follows the shared palette and style in [../docs/UI-GUIDELINES.md](../docs/UI-GUIDELINES.md). Its layout (a top row of dropdowns and a row of knobs) does not yet follow the loxivision layout rules; the guidelines list exactly which rules it meets.
+
 ## Status and limits
 
 - First milestone: one band, five styles. Not yet measured with test tools (THD, aliasing, null tests) and not tuned by ear, so treat the sound as a starting point.
@@ -69,3 +73,4 @@ A black and neon-purple window: a live transfer-curve display for the chosen sty
 | `src/Shapers.h` | The styles, their antiderivatives (ADAA) and the DC blocker |
 | `src/PluginProcessor.*` | Parameters, smoothing, filters, oversampling, dry/wet, meters |
 | `src/PluginEditor.*` | The interface, transfer-curve display, meters |
+

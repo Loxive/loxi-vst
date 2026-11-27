@@ -1,4 +1,4 @@
-# loxivision
+﻿# loxivision
 
 A spectrogram and true-waveform analyser, as a VST3 plugin and a standalone app (Windows x64, v0.1).
 
@@ -8,20 +8,24 @@ What makes it different: the display is tied to your song's **bar loop**, not to
 
 ## The interface
 
-The whole window is the viewport. There is no toolbar.
+The whole window is the viewport. There is no toolbar. See [../docs/UI-GUIDELINES.md](../docs/UI-GUIDELINES.md) for the full design rules.
 
-- **Top right:** a small logo and a status line (loop length, tempo, zoom).
 - **Bottom right**, above the scrollbar, four small icons:
   - **Padlock:** loop lock on (data stays at its place in the bar loop) or off (scrolling history).
   - **Pause bars:** freeze, to stop recording and inspect.
   - **4B:** loop length in bars. Click to cycle 1, 2, 4, 8.
-  - **Gear:** opens the settings panel (FFT mode, colour map, loop length, anchor bar, dB range, frequency range, tilt, fallback BPM, Dock/Detach).
-- **Bottom edge:** a scrollbar that runs the full width of the window.
-- **Hover** anywhere to see the frequency, nearest note and cents, and the position in the loop as `bar.beat` and milliseconds.
-- **Compact mode:** in a small window (under 480 px wide or 220 px tall) the icons and status line hide, leaving just the viewport and the logo. Hover the bottom-right corner to bring the icons back.
-- **Detached by default:** the plugin opens in its own always-on-top window, so you can put it on another screen. The host window shows a small placeholder with a "Dock back" button. The Dock/Detach button in the settings panel switches between the two.
-- **Remembers where you left it:** zoom, scroll position, the splitter, the docked window size and the floating window position are saved with the plugin state and come back when you reopen it or reload the project.
-
+  - **Gear:** opens the settings panel (FFT mode, colour map, loop length, anchor bar, dB range, frequency range, tilt, fallback BPM, own title bar, always on top, Dock/Detach).
+- **Three checkboxes**, to the left of the icons. All are off by default, so the viewport stays clean:
+  - **Info:** the hover readout (frequency, nearest note and cents, position in the loop as `bar.beat` and milliseconds).
+  - **Status:** loop length, tempo and zoom.
+  - **Labels:** the frequency scale, bar numbers and the amplitude tag.
+- **Top right:** a small logo. **Bottom edge:** a scrollbar that runs the full width of the window.
+- **Compact mode:** in a small window (under 480 px wide or 220 px tall) the icons and checkboxes hide, leaving just the viewport and the logo. Hover the bottom strip to bring them back.
+- **One window:** the plugin opens as the host's own plugin window and stays until you close it.
+- **Own title bar (Windows, optional):** replaces the host window's title bar with a thin bar over the top of the viewport, with the logo, a drag area and a close button. It is on by default and can be switched off in the settings panel, which restores the host's bar. It has only been tested in the Standalone, not inside a DAW.
+- **Always on top (Windows, optional):** keeps the window above the host's other windows. On by default; switch it off in the settings panel.
+- **Detach (optional):** the Dock/Detach button in the settings panel moves the view into its own floating window.
+- **Remembers where you left it:** zoom, scroll position, the splitter, the docked window size and the options are saved with the plugin state and come back when you reopen it or reload the project.
 ## Controls
 
 | Action | How |
@@ -63,6 +67,8 @@ The whole window is the viewport. There is no toolbar.
 | Anchor | bar 1 to 4 | bar 1 |
 | BPM (no host) | 40 to 240 | 120 |
 | Freeze | off, on | off |
+| Info readout / Status line / Scale labels | off, on | off, off, off |
+| Own title bar / Always on top (Windows) | off, on | on, on |
 | Floor dB / Ceiling dB | -140 to -20 / -60 to 6 | -100 / -10 |
 | Min Hz / Max Hz | 20 to 2000 / 1000 to 20000 | 20 / 20000 |
 | Bias (tilt, dB per octave) | -6 to 9 | 3 |
@@ -83,5 +89,8 @@ The whole window is the viewport. There is no toolbar.
 | `src/AnalysisThread.h` | FFT, band mapping, waveform slices |
 | `src/Shared.h` | Lock-free sample and column queues |
 | `src/SpectrogramPanel.h` | The viewport: spectrogram, waveform, loop storage, zoom, scroll, grid, playhead |
-| `src/PluginEditor.*` | The view with its overlay icons and settings panel, the floating window, the host editor |
+| `src/PluginEditor.*` | The view with its overlay icons, checkboxes and settings panel, the own title bar, the host editor |
+| `src/HostFrame.*` | Windows helpers: strip and restore the host title bar, drag, close, always on top |
 | `src/CyberLookAndFeel.h` | The black and neon-purple look |
+
+

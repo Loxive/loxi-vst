@@ -2,12 +2,13 @@
 #include "PluginProcessor.h"
 #include "SpectrogramPanel.h"
 #include "CyberLookAndFeel.h"
+#include "HostFrame.h"
 
 // Small neon icon button drawn in code (no image assets): padlock, freeze (pause bars) or settings gear.
 class IconButton : public juce::Button
 {
 public:
-    enum class Kind { Lock, Freeze, Gear, Bars };
+    enum class Kind { Lock, Freeze, Gear, Bars, Close };
     explicit IconButton(Kind k) : juce::Button({}), kind(k) {}
     void setText(const juce::String& s) { text = s; repaint(); }
 
@@ -35,6 +36,12 @@ public:
             g.fillRect(cx - 4.5f, cy - 5.f, 3.f, 10.f);
             g.fillRect(cx + 1.5f, cy - 5.f, 3.f, 10.f);
         }
+        else if (kind == Kind::Close)
+        {
+            g.setColour(over ? cyber::magenta : juce::Colours::white);
+            g.drawLine(cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f, 1.8f);
+            g.drawLine(cx - 4.5f, cy + 4.5f, cx + 4.5f, cy - 4.5f, 1.8f);
+        }
         else if (kind == Kind::Bars)
         {
             g.setFont(cyber::mono(12.f, true));
@@ -56,6 +63,32 @@ private:
     juce::String text;
 };
 
+// Small neon checkbox: a square with a tick, and a label.
+class NeonCheck : public juce::ToggleButton
+{
+public:
+    using juce::ToggleButton::ToggleButton;
+    void paintButton(juce::Graphics& g, bool over, bool) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const juce::Rectangle<float> box(1.5f, (r.getHeight() - 14.f) * 0.5f, 14.f, 14.f);
+        const bool on = getToggleState();
+        g.setColour(cyber::bg.withAlpha(0.75f)); g.fillRect(box);
+        cyber::neonFrame(g, box, on ? cyber::cyan : cyber::purple, 3.f);
+        if (on)
+        {
+            juce::Path tick;
+            tick.startNewSubPath(box.getX() + 3.f, box.getCentreY());
+            tick.lineTo(box.getCentreX() - 0.5f, box.getBottom() - 3.5f);
+            tick.lineTo(box.getRight() - 3.f, box.getY() + 3.5f);
+            g.setColour(cyber::cyan); g.strokePath(tick, juce::PathStrokeType(1.8f));
+        }
+        g.setColour(over || on ? juce::Colours::white : cyber::text.withAlpha(0.85f));
+        g.setFont(cyber::mono(11.f, true));
+        g.drawText(getButtonText(), r.withTrimmedLeft(box.getRight() + 6.f).toNearestInt(), juce::Justification::centredLeft);
+    }
+};
+
 // The whole interface: one edge-to-edge viewport (spectrogram + waveform) with a few icons floating inside it.
 // Settings live in a panel that the gear opens; in a small window everything but the logo stays out of the way.
 // It sits either in the host's editor window (docked) or in its own floating window (detached).
@@ -63,7 +96,15 @@ class Vst1View : public juce::Component
 {
 public:
     Vst1View(Vst1Processor&, std::function<void()> onToggleDetach);
+    std::function<void(bool)> onFrameToggle;          // the "Own title bar" checkbox in the settings panel
+    std::function<void(bool)> onTopToggle;            // the "Always on top" checkbox
     void setDetached(bool detached) { detachBtn.setButtonText(detached ? "Dock" : "Detach"); }
+    // When the host window's own title bar has been removed, our bar (logo, drag area, close button) takes its place.
+    void setFramed(bool framed, std::function<void()> onClose, std::function<void()> onDrag)
+    {
+        topBar.onClose = std::move(onClose); topBar.onDrag = std::move(onDrag);
+        topBar.setVisible(framed); framedBar = framed; resized(); repaint();
+    }
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
@@ -80,6 +121,30 @@ private:
         }
     };
 
+    struct TopBar : juce::Component
+    {
+        IconButton close { IconButton::Kind::Close };
+        std::function<void()> onClose, onDrag;
+        TopBar()
+        {
+            addAndMakeVisible(close);
+            close.onClick = [this] { if (onClose) onClose(); };
+            close.setTooltip("Close");
+        }
+        void paint(juce::Graphics& g) override
+        {
+            g.setColour(cyber::bg.withAlpha(0.80f)); g.fillRect(getLocalBounds());
+            g.setColour(cyber::purple.withAlpha(0.55f)); g.drawHorizontalLine(getHeight() - 1, 0.f, (float) getWidth());
+            const auto t = getLocalBounds().withTrimmedLeft(10).withTrimmedRight(40);
+            g.setFont(cyber::mono(13.f, true));
+            g.setColour(cyber::magenta.withAlpha(0.35f)); g.drawText("LOXIVISION", t.translated(1, 1), juce::Justification::centredLeft);
+            g.setColour(cyber::cyan.withAlpha(0.30f));    g.drawText("LOXIVISION", t.translated(-1, 0), juce::Justification::centredLeft);
+            g.setColour(juce::Colours::white);            g.drawText("LOXIVISION", t, juce::Justification::centredLeft);
+        }
+        void resized() override { close.setBounds(getWidth() - 32, 2, 26, getHeight() - 4); }
+        void mouseDown(const juce::MouseEvent&) override { if (onDrag) onDrag(); }   // drag the window by this bar
+    };
+
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
@@ -94,7 +159,13 @@ private:
     IconButton lockBtn { IconButton::Kind::Lock }, freezeBtn { IconButton::Kind::Freeze }, gearBtn { IconButton::Kind::Gear },
                barsBtn { IconButton::Kind::Bars };
     std::unique_ptr<juce::ParameterAttachment> lockAttach, barsAttach;
+    NeonCheck infoChk { "Info" }, statusChk { "Status" }, labelsChk { "Labels" };   // bottom right: hover readout, status line, scale labels
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> aInfo, aStatus, aLabels;
 
+    TopBar topBar;
+    bool framedBar = false;
+    NeonCheck frameChk { "Own title bar" }, topChk { "Always on top" };
+    std::unique_ptr<juce::ParameterAttachment> frameAttach, topAttach;
     Card settingsCard;
     juce::Viewport settingsVp;
     juce::Component settingsInner;
@@ -109,7 +180,7 @@ private:
     juce::TooltipWindow tooltips { this, 450 };
     juce::Image scanlines;                  // pre-rendered CRT overlay (rebuilt on resize)
     bool cornerHover = false;
-    static constexpr int kInnerH = 300;
+    static constexpr int kInnerH = 364;
 };
 
 // Floating window that holds the view when it is detached. Remembers where it was.
@@ -135,7 +206,7 @@ private:
     std::function<void(juce::Rectangle<int>)> boundsCb;
 };
 
-class Vst1Editor : public juce::AudioProcessorEditor
+class Vst1Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit Vst1Editor(Vst1Processor&);
@@ -146,6 +217,13 @@ public:
 private:
     void setDetached(bool shouldDetach);
     void requestToggle();
+    void timerCallback() override;        // once the window exists: try to swap its title bar for ours
+    void applyFrame(bool want);
+    void applyTopmost(bool on);
+    bool topmostSet = false;
+
+    hostframe::State frame;
+    int frameTries = 0;
 
     cyber::LookAndFeel laf;
     Vst1Processor& proc;
@@ -154,6 +232,30 @@ private:
     juce::TextButton redock { "Dock back" };
     bool detached = false;
 };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

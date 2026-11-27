@@ -23,7 +23,8 @@ juce_add_plugin(vst1
 
 target_sources(vst1 PRIVATE
     src/PluginProcessor.cpp
-    src/PluginEditor.cpp)
+    src/PluginEditor.cpp
+    src/HostFrame.cpp)
 
 target_compile_definitions(vst1 PUBLIC
     JUCE_WEB_BROWSER=0
@@ -37,4 +38,5 @@ target_link_libraries(vst1 PRIVATE
     PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+
 

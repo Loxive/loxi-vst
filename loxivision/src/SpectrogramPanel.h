@@ -83,6 +83,7 @@ public:
             const float y = (float) specR.getBottom() - (float) specR.getHeight() * std::log(f / lo) / std::log(hi / lo);
             g.setColour(cyber::purple.withAlpha(0.30f));
             g.drawHorizontalLine((int) y, (float) specR.getX(), (float) specR.getRight());
+            if (pv("showLabels") < 0.5f) continue;                 // the grid line stays, its text goes
             g.setColour(cyber::text.withAlpha(0.8f));
             g.drawText(f >= 1000 ? juce::String(f / 1000, 0) + "k" : juce::String((int) f),
                        specR.getX() + 3, (int) y - 12, 40, 12, juce::Justification::left);
@@ -128,7 +129,7 @@ public:
             g.setColour(cyber::purple.withAlpha(0.35f));
             g.drawHorizontalLine((int) mid, (float) waveR.getX(), (float) waveR.getRight());
             g.setColour(cyber::dim); g.setFont(cyber::mono(11.f));
-            g.drawText("amp x" + juce::String(ampZoom, 1), waveR.getX() + 3, waveR.getY() + 2, 70, 12, juce::Justification::left);
+            if (pv("showLabels") > 0.5f) g.drawText("amp x" + juce::String(ampZoom, 1), waveR.getX() + 3, waveR.getY() + 2, 70, 12, juce::Justification::left);
         }
 
         const double anchorBeats = 4.0 * (double) (int) pv("anchor");
@@ -149,7 +150,7 @@ public:
                    statusRect(hasSpec ? specR : waveR), juce::Justification::centredRight);
 
         // hover readout
-        if (hover.x >= 0 && hover.y < waveR.getBottom() && ! splitHover)
+        if (pv("showInfo") > 0.5f && hover.x >= 0 && hover.y < waveR.getBottom() && ! splitHover)
         {
             juce::String s;
             if (hover.y < specR.getBottom())
@@ -263,7 +264,7 @@ private:
     // Status line sits under the logo (top right); in a narrow window it is dropped to keep the viewport clean.
     juce::Rectangle<int> statusRect(juce::Rectangle<int> r) const
     {
-        if (getWidth() < 560) return {};
+        if (getWidth() < 560 || pv("showStatus") < 0.5f) return {};
         r.removeFromTop(24);
         return r.removeFromTop(14).removeFromRight(330);
     }
@@ -354,7 +355,7 @@ private:
             const int x = specR.getX() + (int) std::lround((q - qLow) * colsPerBeat / (double) spanCols * (double) specR.getWidth());
             g.setColour(isBar ? cyber::purple.withAlpha(0.65f) : cyber::purple.withAlpha(0.18f));
             g.drawVerticalLine(x, (float) top, (float) bottom);
-            if (isBar)
+            if (isBar && pv("showLabels") > 0.5f)
             {
                 const int barNo = (int) std::floor(q / 4.0) + 1;
                 g.setColour(cyber::text);
@@ -513,8 +514,8 @@ private:
         updatingBar = false;
 
         // Repaint only when something visible changed (new data, playbar moved a pixel, or a setting changed).
-        const std::array<float, 11> now { pv("floorDb"), pv("ceilDb"), pv("minHz"), pv("maxHz"), pv("tilt"), pv("colourMap"),
-                                          pv("display"), pv("bars"), pv("anchor"), pv("bpm"), (float) bpmNow };
+        const std::array<float, 14> now { pv("floorDb"), pv("ceilDb"), pv("minHz"), pv("maxHz"), pv("tilt"), pv("colourMap"),
+                                          pv("display"), pv("bars"), pv("anchor"), pv("bpm"), (float) bpmNow, pv("showInfo"), pv("showStatus"), pv("showLabels") };
         const int playPx = (int) ((loopHeadF - (double) loopView) / juce::jmax(1, spanCols) * (double) juce::jmax(1, getWidth()));
         if (any || now != lastParams || (loop && playPx != lastPlayPx)) { lastParams = now; lastPlayPx = playPx; repaint(); }
     }
@@ -555,7 +556,7 @@ private:
     static constexpr double kLatencyCols = 1.0;   // analysis lag compensation, in columns (~21 ms @ 48 kHz)
     int loopCols = 375, lastAnchor = -1, loopView = 0, loopHeadFree = 0;
     double loopHeadF = 0.0;
-    float lastSr = 0.f; int lastPlayPx = -1; std::array<float, 11> lastParams {};
+    float lastSr = 0.f; int lastPlayPx = -1; std::array<float, 14> lastParams {};
     std::array<float, prism::kBands> bandLog2 {};   // log2(band centre / 1 kHz), for the tilt control
     std::vector<prism::Column> batch;
     bool hostSynced = false;
@@ -565,6 +566,16 @@ private:
     bool following = true, wasFrozen = false, updatingBar = false, splitHover = false, draggingSplit = false;
     juce::Point<int> hover { -1, -1 };
 };
+
+
+
+
+
+
+
+
+
+
 
 
 

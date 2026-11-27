@@ -20,6 +20,11 @@ APVTS::ParameterLayout Vst1Processor::makeLayout()
     p.add(std::make_unique<AudioParameterFloat>(ParameterID{"bpm", 1}, "BPM (no host)",
           NormalisableRange<float>(40.f, 240.f, 0.1f), 120.f));
     p.add(std::make_unique<AudioParameterBool>(ParameterID{"freeze", 1}, "Freeze", false));
+    p.add(std::make_unique<AudioParameterBool>(ParameterID{"showInfo", 1}, "Info readout", false));
+    p.add(std::make_unique<AudioParameterBool>(ParameterID{"showStatus", 1}, "Status line", false));
+    p.add(std::make_unique<AudioParameterBool>(ParameterID{"showLabels", 1}, "Scale labels", false));
+    p.add(std::make_unique<AudioParameterBool>(ParameterID{"ownFrame", 1}, "Own title bar", true));
+    p.add(std::make_unique<AudioParameterBool>(ParameterID{"alwaysOnTop", 1}, "Always on top", true));
     p.add(std::make_unique<AudioParameterFloat>(ParameterID{"floorDb", 1}, "Floor dB",
           NormalisableRange<float>(-140.f, -20.f, 1.f), -100.f));
     p.add(std::make_unique<AudioParameterFloat>(ParameterID{"ceilDb", 1}, "Ceiling dB",
@@ -91,6 +96,10 @@ void Vst1Processor::setStateInformation(const void* data, int size)
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Vst1Processor(); }
+
+
+
+
 
 
 
