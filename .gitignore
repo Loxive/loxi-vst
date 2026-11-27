@@ -1,0 +1,17 @@
+# build output: never commit
+build/
+cmake-build-*/
+out/
+*.vst3/
+*.exe
+*.dll
+*.lib
+*.pdb
+*.obj
+*.zip
+
+# local tooling
+.vs/
+.vscode/
+.idea/
+*.user
