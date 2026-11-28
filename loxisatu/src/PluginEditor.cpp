@@ -1,4 +1,6 @@
-﻿#include "PluginEditor.h"
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
+#include "PluginEditor.h"
 
 void ScopeView::paint(juce::Graphics& g)
 {
@@ -101,7 +103,7 @@ void LoxisatuEditor::paint(juce::Graphics& g)
     g.setColour(orange::cyan.withAlpha(0.35f)); g.drawText("LOXISATU", t.translated(-1, 0), juce::Justification::left);
     g.setColour(juce::Colours::white);          g.drawText("LOXISATU", t, juce::Justification::left);
     g.setFont(orange::mono(10.f)); g.setColour(orange::dim);
-    g.drawText("// SATURATION + DISTORTION  v0.1", 20, 38, 280, 12, juce::Justification::left);
+    g.drawText("// SATURATION + DISTORTION  v" JucePlugin_VersionString, 20, 38, 280, 12, juce::Justification::left);
 }
 
 void LoxisatuEditor::paintOverChildren(juce::Graphics& g)
@@ -131,4 +133,6 @@ void LoxisatuEditor::resized()
     }
     scope.setBounds(r.reduced(0, 6));
 }
+
+
 

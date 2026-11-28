@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
+#pragma once
 #include "PluginProcessor.h"
 #include "CyberLookAndFeel.h"
 
@@ -11,16 +13,20 @@ class SpectrogramPanel : public juce::Component, private juce::Timer, private ju
 {
 public:
     static constexpr int kCols = 4096;
+    static constexpr int kCoarse = 32;                         // coarse waveform level: slices per column, for wide views
+    static constexpr int16_t kEmptyMin = 32767, kEmptyMax = -32768;
+    static int16_t toI16(float v) { return (int16_t) juce::roundToInt(juce::jlimit(-1.f, 1.f, v) * 32767.f); }
 
     explicit SpectrogramPanel(Vst1Processor& p)
         : proc(p), image(juce::Image::RGB, kCols, prism::kBands, true),
-          wsMin((size_t) kCols * prism::kSub, 1e9f), wsMax((size_t) kCols * prism::kSub, -1e9f),   // sentinel = nothing recorded yet
+          wsMin((size_t) kCols * prism::kSub, kEmptyMin), wsMax((size_t) kCols * prism::kSub, kEmptyMax),   // sentinel = nothing recorded yet
+          wcMin((size_t) kCols * kCoarse, kEmptyMin), wcMax((size_t) kCols * kCoarse, kEmptyMax),
           bar(false)
     {
         batch.reserve((size_t) prism::ColumnFifo::kSize);
         image.clear(image.getBounds(), juce::Colours::black);
         split = (float) (double) proc.apvts.state.getProperty("split", 0.7);
-        zoom = juce::jlimit(1.f, 256.f, (float) (double) proc.apvts.state.getProperty("zoom", 1.0));
+        zoom = juce::jlimit(1.f, 2048.f, (float) (double) proc.apvts.state.getProperty("zoom", 1.0));
         ampZoom = juce::jlimit(1.f, 64.f, (float) (double) proc.apvts.state.getProperty("ampZoom", 1.0));
         updateTimebase();                                                   // work out the loop length before restoring the scroll spot
         loopView = (int) proc.apvts.state.getProperty("loopView", 0); clampLoopView();
@@ -93,36 +99,80 @@ public:
         g.setColour(splitHover ? cyber::magenta : cyber::deep);
         g.fillRect(split <= 0.f || split >= 1.f ? splitR.reduced(16, 0) : splitR);
 
-        // ---- true waveform (min/max of 32-sample slices) ----
+        // ---- true waveform: sample-accurate min/max, a coarser level for wide views, a real line when zoomed in ----
         g.setColour(cyber::panel); g.fillRect(waveR);
         const float mid = (float) waveR.getCentreY(), amp = (float) waveR.getHeight() * 0.5f * ampZoom;
         g.setColour(cyber::magenta);
         const int W = waveR.isEmpty() ? 0 : waveR.getWidth();
-        for (int x = 0; x < W; ++x)
+        if (W > 0)
         {
-            const int64_t s0 = (int64_t) std::floor(((double) w0 + (double) x / W * spanCols) * prism::kSub);
-            const int64_t s1 = juce::jmax(s0 + 1, (int64_t) std::floor(((double) w0 + (double) (x + 1) / W * spanCols) * prism::kSub));
-            float mn = 1e9f, mx = -1e9f;
-            for (int64_t s = s0; s < s1; ++s)
+            const double subsPerPx = (double) spanCols * prism::kSub / W;       // samples per pixel
+            const bool coarse = subsPerPx >= (double) (prism::kSub / kCoarse);   // wide view: use the 32-slice level
+            const int perCol = coarse ? kCoarse : prism::kSub;
+            const auto& mnA = coarse ? wcMin : wsMin;
+            const auto& mxA = coarse ? wcMax : wsMax;
+
+            auto sliceAt = [&](int64_t s, float& outLo, float& outHi) -> bool
             {
                 size_t k;
                 if (loop)
                 {
-                    if (s < 0 || s >= (int64_t) loopCols * prism::kSub) continue;
-                    k = (size_t) s;                       // sub-slice index inside the loop
+                    if (s < 0 || s >= (int64_t) loopCols * perCol) return false;
+                    k = (size_t) s;                                              // slice index inside the loop
                 }
                 else
                 {
-                    const int64_t col = srcOf(floorDiv(s, prism::kSub));
-                    if (col < 0) continue;
-                    k = (size_t) ((col % kCols) * prism::kSub + (s - floorDiv(s, prism::kSub) * prism::kSub));
+                    const int64_t colIdx = floorDiv(s, perCol);
+                    const int64_t col = srcOf(colIdx);
+                    if (col < 0) return false;
+                    k = (size_t) ((col % kCols) * perCol + (s - colIdx * perCol));
                 }
-                mn = juce::jmin(mn, wsMin[k]); mx = juce::jmax(mx, wsMax[k]);
+                if (mnA[k] > mxA[k]) return false;                               // nothing recorded here
+                outLo = (float) mnA[k] * (1.f / 32767.f); outHi = (float) mxA[k] * (1.f / 32767.f);
+                return true;
+            };
+            auto yOf = [&](float v) { return mid - juce::jlimit(-1.f, 1.f, v * ampZoom) * amp / ampZoom; };
+
+            if (subsPerPx < 1.0)
+            {
+                // below one sample per pixel: draw the actual line through the samples (dots when there is room)
+                g.saveState();
+                g.reduceClipRegion(waveR);
+                juce::Path line; bool started = false;
+                const bool dots = subsPerPx < 1.0 / 6.0;
+                const double total0 = (double) w0 * prism::kSub, viewSub = (double) spanCols * prism::kSub;
+                const int64_t sFirst = (int64_t) std::floor(total0) - 1, sLast = (int64_t) std::ceil(total0 + viewSub) + 1;
+                for (int64_t sIdx = sFirst; sIdx <= sLast; ++sIdx)
+                {
+                    float sLo, sHi;
+                    if (! sliceAt(sIdx, sLo, sHi)) { started = false; continue; }
+                    const float x = (float) waveR.getX() + (float) (((double) sIdx + 0.5 - total0) / viewSub * W);
+                    const float y = yOf(0.5f * (sLo + sHi));
+                    if (! started) { line.startNewSubPath(x, y); started = true; } else line.lineTo(x, y);
+                    if (dots) g.fillRect(x - 1.5f, y - 1.5f, 3.f, 3.f);
+                }
+                g.strokePath(line, juce::PathStrokeType(1.4f));
+                g.restoreState();
             }
-            if (mn > mx) continue;
-            const float y0 = mid - juce::jlimit(-1.f, 1.f, mx * ampZoom) * amp / ampZoom;
-            const float y1 = mid - juce::jlimit(-1.f, 1.f, mn * ampZoom) * amp / ampZoom;
-            g.drawVerticalLine(waveR.getX() + x, y0, juce::jmax(y0 + 1.f, y1));
+            else
+            {
+                const double perPx = (double) spanCols * perCol / W;
+                for (int x = 0; x < W; ++x)
+                {
+                    const int64_t s0 = (int64_t) std::floor(((double) w0 + (double) x / W * spanCols) * perCol);
+                    const int64_t s1 = juce::jmax(s0 + 1, (int64_t) std::floor(((double) w0 + (double) (x + 1) / W * spanCols) * perCol));
+                    (void) perPx;
+                    float mn = 1e9f, mx = -1e9f;
+                    for (int64_t sIdx = s0; sIdx < s1; ++sIdx)
+                    {
+                        float sLo, sHi;
+                        if (sliceAt(sIdx, sLo, sHi)) { mn = juce::jmin(mn, sLo); mx = juce::jmax(mx, sHi); }
+                    }
+                    if (mn > mx) continue;
+                    const float y0 = yOf(mx), y1 = yOf(mn);
+                    g.drawVerticalLine(waveR.getX() + x, y0, juce::jmax(y0 + 1.f, y1));
+                }
+            }
         }
         if (! waveR.isEmpty())
         {
@@ -235,7 +285,7 @@ public:
             // zoom time around the mouse (the spot under the cursor stays put)
             const double fx = juce::jlimit(0.0, 1.0, (double) e.x / juce::jmax(1, getWidth()));
             const int64_t anchor = (loopMode() ? (int64_t) loopView : windowStart()) + (int64_t) (fx * spanCols);
-            zoom = juce::jlimit(1.f, 256.f, zoom * std::exp(dy * 1.5f));    // 1 = whole bar window
+            zoom = juce::jlimit(1.f, 2048.f, zoom * std::exp(dy * 1.5f));   // 1 = whole bar window; deep enough to see single samples
             updateTimebase();
             if (loopMode()) { loopView = (int) (anchor - (int64_t) (fx * spanCols)); clampLoopView(); }
             else if (! following) { viewStart = anchor - (int64_t) (fx * spanCols); clampView(); }
@@ -310,8 +360,8 @@ private:
     void clearLoop()
     {
         image.clear(image.getBounds(), juce::Colours::black);
-        std::fill(wsMin.begin(), wsMin.end(), 1e9f);
-        std::fill(wsMax.begin(), wsMax.end(), -1e9f);
+        std::fill(wsMin.begin(), wsMin.end(), kEmptyMin);  std::fill(wsMax.begin(), wsMax.end(), kEmptyMax);
+        std::fill(wcMin.begin(), wcMin.end(), kEmptyMin);  std::fill(wcMax.begin(), wcMax.end(), kEmptyMax);
         loopHeadFree = 0;
     }
 
@@ -335,7 +385,7 @@ private:
             loopCols = newLoopCols; lastAnchor = anchorIdx;
             clearLoop();
         }
-        spanCols = juce::jlimit(16, loopCols, (int) std::lround(base / (double) zoom));
+        spanCols = juce::jlimit(2, loopCols, (int) std::lround(base / (double) zoom));
         clampLoopView();
     }
 
@@ -431,8 +481,19 @@ private:
             }
             for (int j = 0; j < prism::kSub; ++j)
             {
-                wsMin[(size_t) (x * prism::kSub + j)] = col.sMin[(size_t) j];
-                wsMax[(size_t) (x * prism::kSub + j)] = col.sMax[(size_t) j];
+                wsMin[(size_t) (x * prism::kSub + j)] = toI16(col.sMin[(size_t) j]);
+                wsMax[(size_t) (x * prism::kSub + j)] = toI16(col.sMax[(size_t) j]);
+            }
+            constexpr int per = prism::kSub / kCoarse;
+            for (int j = 0; j < kCoarse; ++j)                        // build the coarse level once per column
+            {
+                int16_t lo = kEmptyMin, hi = kEmptyMax;
+                for (int q = 0; q < per; ++q)
+                {
+                    lo = juce::jmin(lo, wsMin[(size_t) (x * prism::kSub + j * per + q)]);
+                    hi = juce::jmax(hi, wsMax[(size_t) (x * prism::kSub + j * per + q)]);
+                }
+                wcMin[(size_t) (x * kCoarse + j)] = lo; wcMax[(size_t) (x * kCoarse + j)] = hi;
             }
         };
 
@@ -542,7 +603,8 @@ private:
 
     Vst1Processor& proc;
     juce::Image image;
-    std::vector<float> wsMin, wsMax;
+    std::vector<int16_t> wsMin, wsMax;         // sample-accurate min/max, kSub slices per column
+    std::vector<int16_t> wcMin, wcMax;         // the same, reduced to kCoarse slices per column
     std::array<juce::Colour, 256> lut {};
     juce::ScrollBar bar;
 
@@ -566,6 +628,11 @@ private:
     bool following = true, wasFrozen = false, updatingBar = false, splitHover = false, draggingSplit = false;
     juce::Point<int> hover { -1, -1 };
 };
+
+
+
+
+
 
 
 

@@ -1,3 +1,5 @@
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
@@ -218,3 +220,4 @@ void LoxisatuProcessor::setStateInformation(const void* data, int size)
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LoxisatuProcessor(); }
+

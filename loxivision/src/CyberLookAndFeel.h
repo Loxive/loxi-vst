@@ -1,3 +1,5 @@
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -94,3 +96,4 @@ public:
     }
 };
 } // namespace cyber
+

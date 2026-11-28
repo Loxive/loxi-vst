@@ -1,3 +1,5 @@
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
 #pragma once
 #include <cmath>
 #include <algorithm>
@@ -74,3 +76,4 @@ struct DcBlock
     float process(float x) { const float y = x - x1 + R * y1; x1 = x; y1 = y; return y; }
 };
 } // namespace sat
+

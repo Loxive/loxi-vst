@@ -74,3 +74,7 @@ loxisatu follows the shared palette and style in [../docs/UI-GUIDELINES.md](../d
 | `src/PluginProcessor.*` | Parameters, smoothing, filters, oversampling, dry/wet, meters |
 | `src/PluginEditor.*` | The interface, transfer-curve display, meters |
 
+## Licence
+
+AGPL-3.0-or-later, copyright (C) 2026 Loxive. See [../LICENSE](../LICENSE).
+

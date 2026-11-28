@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
+#pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <atomic>
@@ -7,7 +9,7 @@ namespace prism
 {
 constexpr int kBands   = 768;   // log-spaced rows published per spectrogram column
 constexpr int kHop     = 1024;  // samples per column (fixed time step, any FFT mode)
-constexpr int kSub     = 32;    // waveform min/max slices per column (kHop/kSub = 32 samples each)
+constexpr int kSub     = 1024;  // waveform min/max slices per column (kHop/kSub = 1: every sample is kept)
 constexpr float kMinHz = 20.0f;
 constexpr float kMaxHz = 20000.0f;
 
@@ -76,4 +78,6 @@ private:
     std::vector<Column> cols;
 };
 } // namespace prism
+
+
 

@@ -1,4 +1,6 @@
-﻿#include "PluginEditor.h"
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
+#include "PluginEditor.h"
 
 // ============================================================ view
 Vst1View::Vst1View(Vst1Processor& p, std::function<void()> onToggleDetach) : proc(p)
@@ -60,7 +62,10 @@ Vst1View::Vst1View(Vst1Processor& p, std::function<void()> onToggleDetach) : pro
     addChildComponent(settingsCard);
 
     addAndMakeVisible(spectro);
-    addChildComponent(topBar);              // our own title bar, shown only when the host title bar was removed
+    addAndMakeVisible(titleBox);            // name + version, top centre (drag handle when the host title bar is gone)
+    addChildComponent(closeBtn);            // our own close box, top right, shown only when the host title bar was removed
+    closeBtn.setTooltip("Close");
+    closeBtn.onClick = [this] { if (closeCb) closeCb(); };
 
     // overlay icons, on top of the viewport
     for (auto* b : { (juce::Button*) &lockBtn, (juce::Button*) &freezeBtn, (juce::Button*) &barsBtn, (juce::Button*) &gearBtn }) addAndMakeVisible(b);
@@ -113,15 +118,6 @@ void Vst1View::paint(juce::Graphics& g) { g.fillAll(cyber::bg); }
 
 void Vst1View::paintOverChildren(juce::Graphics& g)
 {
-    // little logo, top right, inside the viewport (the bar carries it when there is one)
-    if (! framedBar)
-    {
-    const auto t = juce::Rectangle<int>(getWidth() - 130, 5, 124, 18);
-    g.setFont(cyber::mono(14.f, true));
-    g.setColour(cyber::magenta.withAlpha(0.35f)); g.drawText("LOXIVISION", t.translated(1, 1), juce::Justification::centredRight);
-    g.setColour(cyber::cyan.withAlpha(0.30f));    g.drawText("LOXIVISION", t.translated(-1, 0), juce::Justification::centredRight);
-    g.setColour(juce::Colours::white);            g.drawText("LOXIVISION", t, juce::Justification::centredRight);
-    }
     // subtle CRT scanlines from a cached image
     if (scanlines.isValid()) g.drawImageAt(scanlines, 0, 0);
 }
@@ -193,7 +189,8 @@ void Vst1View::resized()
         for (int y = 0; y < getHeight(); y += 3) sg.drawHorizontalLine(y, 0.f, (float) getWidth());
     }
     spectro.setBounds(getLocalBounds());                  // the viewport gets everything, edge to edge
-    topBar.setBounds(0, 0, getWidth(), 24);               // overlaid on the top of the viewport
+    titleBox.setBounds((getWidth() - 248) / 2, 5, 248, 22);    // top centre, floating over the viewport
+    closeBtn.setBounds(getWidth() - 34, 5, 28, 22);            // top right
     layoutOverlay();
 }
 // ============================================================ editor (the host's window)
@@ -215,14 +212,19 @@ Vst1Editor::Vst1Editor(Vst1Processor& p)
 
 void Vst1Editor::timerCallback()
 {
-    if (detached) { stopTimer(); return; }
+    if (detached) return;
     auto* peer = getPeer();
-    if (peer == nullptr) { if (++frameTries > 40) stopTimer(); return; }     // window not on screen yet
-    stopTimer();
-    applyFrame(proc.apvts.getRawParameterValue("ownFrame")->load() > 0.5f);
-    applyTopmost(proc.apvts.getRawParameterValue("alwaysOnTop")->load() > 0.5f);
+    if (peer == nullptr) return;                                    // window not on screen yet
+    const bool onTop = proc.apvts.getRawParameterValue("alwaysOnTop")->load() > 0.5f;
+    if (! frameDone)                                                // once: swap the title bar, apply always-on-top
+    {
+        frameDone = true;
+        applyFrame(proc.apvts.getRawParameterValue("ownFrame")->load() > 0.5f);
+        applyTopmost(onTop);
+    }
+    // keep following the host: hide when its main window is minimised, come back when it is restored
+    hostframe::followHostMinimize(peer->getNativeHandle(), hiddenByHost, onTop);
 }
-
 void Vst1Editor::applyTopmost(bool on)
 {
     if (auto* peer = getPeer()) { hostframe::setTopmost(peer->getNativeHandle(), on); topmostSet = on; }
@@ -247,6 +249,7 @@ void Vst1Editor::applyFrame(bool want)
 Vst1Editor::~Vst1Editor()
 {
     stopTimer();
+    if (hiddenByHost) if (auto* peer = getPeer()) { bool h = hiddenByHost; hostframe::followHostMinimize(peer->getNativeHandle(), h, false); }   // never leave it hidden
     if (topmostSet) if (auto* peer = getPeer()) hostframe::setTopmost(peer->getNativeHandle(), false);   // hand the window back as it was
     hostframe::restore(frame);              // give the host its title bar back
     if (pop != nullptr) { pop->clearContentComponent(); pop.reset(); }
@@ -331,6 +334,11 @@ void Vst1Editor::resized()
         proc.apvts.state.setProperty("dockH", getHeight(), nullptr);
     }
 }
+
+
+
+
+
 
 
 

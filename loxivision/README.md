@@ -23,7 +23,7 @@ The whole window is the viewport. There is no toolbar. See [../docs/UI-GUIDELINE
 - **Compact mode:** in a small window (under 480 px wide or 220 px tall) the icons and checkboxes hide, leaving just the viewport and the logo. Hover the bottom strip to bring them back.
 - **One window:** the plugin opens as the host's own plugin window and stays until you close it.
 - **Own title bar (Windows, optional):** replaces the host window's title bar with a thin bar over the top of the viewport, with the logo, a drag area and a close button. It is on by default and can be switched off in the settings panel, which restores the host's bar. It has only been tested in the Standalone, not inside a DAW.
-- **Always on top (Windows, optional):** keeps the window above the host's other windows. On by default; switch it off in the settings panel.
+- **Always on top (Windows, optional):** keeps the window above the host's other windows, and hides it while the host is minimised. On by default; switch it off in the settings panel.
 - **Detach (optional):** the Dock/Detach button in the settings panel moves the view into its own floating window.
 - **Remembers where you left it:** zoom, scroll position, the splitter, the docked window size and the options are saved with the plugin state and come back when you reopen it or reload the project.
 ## Controls
@@ -49,7 +49,7 @@ The whole window is the viewport. There is no toolbar. See [../docs/UI-GUIDELINE
 
 ### Loop-locked display
 
-- The loop is 1, 2, 4 or 8 bars long (4 by default) and starts on the bar you choose with **Anchor**.
+- The loop is 1, 2, 4 or 8 bars long (1 by default) and starts on the bar you choose with **Anchor**.
 - With a host (for example Ableton Live), the playhead follows the host's own position in the song, including when the host is stopped. Each new pass writes into the same slots and only overwrites what it redraws. Nothing slides.
 - While the host is stopped, or Freeze is on, nothing is overwritten.
 - With no host tempo (standalone) it free-runs at the **BPM** slider's tempo.
@@ -63,7 +63,7 @@ The whole window is the viewport. There is no toolbar. See [../docs/UI-GUIDELINE
 | FFT Mode | Transient, All-round, Harmonic | All-round |
 | Colour Map | Cyber, Viridis, Magma, Inferno, Plasma, Grayscale, Ice | Cyber |
 | Display | Loop (locked), Scroll | Loop (locked) |
-| Bars | 1, 2, 4, 8 | 4 |
+| Bars | 1, 2, 4, 8 | 1 |
 | Anchor | bar 1 to 4 | bar 1 |
 | BPM (no host) | 40 to 240 | 120 |
 | Freeze | off, on | off |
@@ -93,4 +93,7 @@ The whole window is the viewport. There is no toolbar. See [../docs/UI-GUIDELINE
 | `src/HostFrame.*` | Windows helpers: strip and restore the host title bar, drag, close, always on top |
 | `src/CyberLookAndFeel.h` | The black and neon-purple look |
 
+## Licence
+
+AGPL-3.0-or-later, copyright (C) 2026 Loxive. See [../LICENSE](../LICENSE).
 

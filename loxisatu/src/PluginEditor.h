@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
+#pragma once
 #include "PluginProcessor.h"
 
 namespace orange
@@ -123,4 +125,5 @@ private:
     std::unique_ptr<CA> aStyle, aOs, aSlope;
     std::unique_ptr<BA> aAuto, aPre;
 };
+
 

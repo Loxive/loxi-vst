@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
+#pragma once
 #include "Shared.h"
 #include <juce_dsp/juce_dsp.h>
 
@@ -111,6 +113,7 @@ private:
     std::vector<Range> table; int tabMode = -1; float tabSr = 0;
 };
 } // namespace prism
+
 
 
 

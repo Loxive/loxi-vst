@@ -1,0 +1,34 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - plugin: loxivision
+            target: vst1_VST3
+          - plugin: loxisatu
+            target: loxisatu_VST3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure ${{ matrix.plugin }}
+        run: cmake -S ${{ matrix.plugin }} -B build/${{ matrix.plugin }}
+
+      - name: Build ${{ matrix.plugin }} (VST3, Release)
+        run: cmake --build build/${{ matrix.plugin }} --config Release --target ${{ matrix.target }}
+
+      - name: Check the plugin was produced
+        shell: pwsh
+        run: |
+          $found = Get-ChildItem build/${{ matrix.plugin }} -Recurse -Filter "${{ matrix.plugin }}.vst3" -File
+          if (-not $found) { throw "no ${{ matrix.plugin }}.vst3 was built" }
+          $found | ForEach-Object { "{0}  {1:N0} bytes" -f $_.FullName, $_.Length }

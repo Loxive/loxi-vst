@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
+#pragma once
 #include "Shared.h"
 #include "AnalysisThread.h"
 
@@ -41,6 +43,7 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Vst1Processor)
 };
+
 
 
 

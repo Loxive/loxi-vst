@@ -1,4 +1,6 @@
-﻿#include "PluginProcessor.h"
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Loxive
+#include "PluginProcessor.h"
 #include "PluginEditor.h"
 
 using APVTS = juce::AudioProcessorValueTreeState;
@@ -14,7 +16,7 @@ APVTS::ParameterLayout Vst1Processor::makeLayout()
     p.add(std::make_unique<AudioParameterChoice>(ParameterID{"display", 1}, "Display",
           StringArray{"Loop (locked)", "Scroll"}, 0));
     p.add(std::make_unique<AudioParameterChoice>(ParameterID{"bars", 1}, "Bars",
-          StringArray{"1 bar", "2 bars", "4 bars", "8 bars"}, 2));
+          StringArray{"1 bar", "2 bars", "4 bars", "8 bars"}, 0));
     p.add(std::make_unique<AudioParameterChoice>(ParameterID{"anchor", 1}, "Anchor",
           StringArray{"Anchor: bar 1", "Anchor: bar 2", "Anchor: bar 3", "Anchor: bar 4"}, 0));
     p.add(std::make_unique<AudioParameterFloat>(ParameterID{"bpm", 1}, "BPM (no host)",
@@ -96,6 +98,8 @@ void Vst1Processor::setStateInformation(const void* data, int size)
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Vst1Processor(); }
+
+
 
 
 

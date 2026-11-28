@@ -1,4 +1,4 @@
-# Building the plugins
+﻿# Building the plugins
 
 Tested on Windows 11 x64 with Visual Studio 2022 Build Tools (MSVC 19.44), CMake 4.x, Ninja 1.13 and JUCE 8.0.6. macOS and Linux are not tested.
 
@@ -83,3 +83,8 @@ Then rescan plugins in your DAW. If the DAW kept an earlier instance on a track,
 ## Formats
 
 Only VST3 and Standalone are built. AU needs macOS, AAX needs Avid's SDK and CLAP needs `clap-juce-extensions`; none of them are set up.
+
+## Continuous build
+
+A GitHub Actions workflow (.github/workflows/build.yml) builds both plugins on Windows for every push and pull request, using the Visual Studio generator, as a check that the repository builds from a clean checkout.
+
