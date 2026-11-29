@@ -1,0 +1,102 @@
+name: Release
+
+# Publishes a GitHub Release for a plugin whenever its version in CMakeLists.txt
+# (project(... VERSION x.y.z)) has no release yet. Push the version bump to main
+# (together with its CHANGELOG.md row) and this workflow does the rest.
+# The website reads the latest release of each plugin, so it updates by itself.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "loxivision/**"
+      - "loxisatu/**"
+      - "CHANGELOG.md"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - plugin: loxivision
+            target: vst1_VST3
+          - plugin: loxisatu
+            target: loxisatu_VST3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version and check for an existing release
+        id: ver
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $cmake = Get-Content "${{ matrix.plugin }}/CMakeLists.txt" -Raw
+          if ($cmake -notmatch 'project\(\s*\w+\s+VERSION\s+(\d+\.\d+\.\d+)') { throw "no project VERSION found" }
+          $v = $Matches[1]
+          $tag = "${{ matrix.plugin }}-v$v"
+          gh release view $tag 2>$null | Out-Null
+          $exists = ($LASTEXITCODE -eq 0)
+          $global:LASTEXITCODE = 0
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "publish=$((-not $exists).ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if ($exists) { "Release $tag already exists, nothing to do." }
+
+      - name: Configure
+        if: steps.ver.outputs.publish == 'true'
+        run: cmake -S ${{ matrix.plugin }} -B build/${{ matrix.plugin }}
+
+      - name: Build (VST3, Release)
+        if: steps.ver.outputs.publish == 'true'
+        run: cmake --build build/${{ matrix.plugin }} --config Release --target ${{ matrix.target }}
+
+      - name: Package
+        if: steps.ver.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          $name = "${{ matrix.plugin }}"
+          $dll = Get-ChildItem build/$name -Recurse -Filter "$name.vst3" -File |
+            Where-Object { $_.FullName -match 'Release' } | Select-Object -First 1
+          if (-not $dll) { throw "no $name.vst3 was built" }
+          # <bundle>.vst3/Contents/x86_64-win/<name>.vst3
+          $bundle = $dll.Directory.Parent.Parent.FullName
+          New-Item -ItemType Directory -Force dist/pkg | Out-Null
+          Copy-Item $bundle "dist/pkg/$name.vst3" -Recurse
+          Copy-Item "$name/README.md" "dist/pkg/README.md"
+          Copy-Item LICENSE, NOTICE.md dist/pkg
+          Compress-Archive -Path "dist/pkg/*" -DestinationPath "dist/$name-win64-vst3.zip"
+          Copy-Item "$name/README.md" "dist/README.md"
+          # release notes = this version's CHANGELOG row
+          $v = "${{ steps.ver.outputs.version }}"
+          $row = Select-String -Path CHANGELOG.md -Pattern "^\|\s*\*{0,2}$([regex]::Escape($v))\*{0,2}\s*\|" |
+            Where-Object { $_.LineNumber -gt (Select-String -Path CHANGELOG.md -Pattern "^## $name").LineNumber } |
+            Select-Object -First 1
+          $change = if ($row) { ($row.Line -split '\|')[3].Trim() } else { "See CHANGELOG.md." }
+          @"
+          **$name $v** - Windows x64, VST3.
+
+          $change
+
+          Download ``$name-win64-vst3.zip``, unzip it and copy the ``$name.vst3`` folder to ``C:\Program Files\Common Files\VST3``. Instructions are in README.md. Licensed under AGPL-3.0-or-later (LICENSE is in the zip; source is this repository at this tag).
+          "@ | Set-Content dist/notes.md -Encoding utf8
+
+      - name: Create release
+        if: steps.ver.outputs.publish == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = "${{ matrix.plugin }}"
+          gh release create "${{ steps.ver.outputs.tag }}" `
+            "dist/$name-win64-vst3.zip" "dist/README.md" `
+            --target "${{ github.sha }}" `
+            --title "$name ${{ steps.ver.outputs.version }}" `
+            --notes-file dist/notes.md
